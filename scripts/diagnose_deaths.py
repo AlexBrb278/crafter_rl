@@ -67,9 +67,11 @@ def install_hooks():
     wrap(objects.Player, player_label)
 
 
-def new_env(seed):
+def new_env(seed, wrap=None):
     import crafter
     env = crafter.Env(seed=seed)
+    if wrap is not None:  # experiments A / B: the agent sees its compass, as in training
+        env = wrap(env)
     obs = env.reset()
     p = env._player
     env._world._damage_player = p
@@ -134,6 +136,8 @@ def diagnose(run, episodes, n_envs, video, videos_per_cause, device, seed0, ckpt
     import torch.nn.functional as F
     model, cfg = load_model(run, ckpt)
     model.to(device)
+    from common.plan import eval_wrapper
+    wrap = eval_wrapper(os.path.join(ROOT, "runs", run))  # None for a plain run
     is_ad = cfg["model_cls"] in ("PPOADModel", "PPOADGRUModel", "PPOADMapModel")
     gru = cfg["model_cls"] == "PPOADGRUModel"  # carry the GRU state per env, zero at episode start
     use_map = cfg["model_cls"] == "PPOADMapModel"  # the agent's own pixel map, rebuilt here per episode
@@ -161,8 +165,9 @@ def diagnose(run, episodes, n_envs, video, videos_per_cause, device, seed0, ckpt
     def start(i):
         nonlocal started
         s = int(rng.integers(2**31 - 1))
-        env, o = new_env(s)
+        env, o = new_env(s, wrap)
         rec = {"seed": s, "episode": started, "sleep_steps": 0, "night_steps": 0,
+               "iron_held_steps": 0, "iron_ready_steps": 0,
                "night_sleep_steps": 0, "hits_asleep": 0}
         started += 1
         if use_map:
@@ -209,6 +214,10 @@ def diagnose(run, episodes, n_envs, video, videos_per_cause, device, seed0, ckpt
             p, daylight = env._player, env._world.daylight
             ach = {k for k, v in info["achievements"].items() if v > 0}
             rec["sleep_steps"] += p.sleeping
+            if p.inventory["iron"] > 0:  # holding iron; "ready" = a table AND a furnace within reach too
+                rec["iron_held_steps"] += 1
+                near = env._world.nearby(tuple(p.pos), 1)[0]
+                rec["iron_ready_steps"] += "table" in near and "furnace" in near
             rec["night_steps"] += daylight < NIGHT
             rec["night_sleep_steps"] += p.sleeping and daylight < NIGHT
             if filming:

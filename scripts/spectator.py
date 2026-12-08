@@ -51,6 +51,8 @@ def main(args):
                 cls = {"PPOADModel": PPOADModel, "PPOModel": PPOModel, "PPOADGRUModel": PPOADGRUModel,
                        "PPOADMapModel": PPOADMapModel}[cfg["model_cls"]]
                 pixel_map = cfg["model_cls"] == "PPOADMapModel"
+                from common.plan import eval_wrapper  # experiments A / B: the compass, as in training
+                wrap = eval_wrapper(run_dir)
                 model = cls(observation_space=gymnasium.spaces.Box(0, 1, (6 if pixel_map else 3, 64, 64)),
                             action_space=gymnasium.spaces.Discrete(17), **cfg["model_kwargs"])
                 model.load_state_dict(ck["model"])
@@ -59,7 +61,8 @@ def main(args):
                 t = time.time()
                 res = record_episode(model, cfg, th.device("cpu"), os.path.join(vid_dir, name),
                                      seed=int(rng.integers(2**31 - 1)), max_steps=args.steps,
-                                     label=f"{args.run} checkpoint @ {step:,} steps", pixel_map=pixel_map)
+                                     label=f"{args.run} checkpoint @ {step:,} steps", pixel_map=pixel_map,
+                                     wrap=wrap)
                 res.update(file=name, step=step, epoch=int(ck["epoch"]), seconds=round(time.time() - t, 1))
                 with open(index, "a") as f:
                     f.write(json.dumps(res) + "\n")

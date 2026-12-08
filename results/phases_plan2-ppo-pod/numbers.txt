@@ -1,0 +1,108 @@
+baseline ppo-rarity2-podb: ppo-rarity2-podb-s0, ppo-rarity2-podb-s1, ppo-rarity2-podb-s2
+new      plan2-ppo-pod: plan2-ppo-pod-s0, plan2-ppo-pod-s1, plan2-ppo-pod-s2   switches at 400,000 steps
+
+== TRAINING, all episodes (Crafter protocol) ==
+  score                    base 18.51 [18.15 / 17.42 / 19.96]   new 22.97 [23.06 / 23.26 / 22.59]   every new seed above every baseline seed, p=0.05
+  reward                   base 8.21 [8.19 / 8.10 / 8.35]   new 8.95 [8.94 / 8.94 / 8.98]   every new seed above every baseline seed, p=0.05
+  achievements / episode   base 9.12 [9.09 / 9.01 / 9.26]   new 9.86 [9.85 / 9.86 / 9.88]   every new seed above every baseline seed, p=0.05
+  baseline score 18.51 ± 1.31 (mean ± sd over 3 seeds)
+  new score 22.97 ± 0.35 (mean ± sd over 3 seeds)
+  survival in the last quarter of training (steps >= 750k):
+  median life              base 228.7 [225.0 / 229.0 / 232.0]   new 223.7 [221.0 / 226.0 / 224.0]   seeds overlap, p=0.10
+  alive at 300 (%)         base 18.0 [15.8 / 19.2 / 19.0]   new 18.0 [17.3 / 19.5 / 17.3]   seeds overlap, p=0.50
+
+== TRAINING, phase 1 (explore): episodes ending in [0, 400,000) ==
+  score                    base 9.86 [9.17 / 10.29 / 10.12]   new 12.97 [12.41 / 13.78 / 12.73]   every new seed above every baseline seed, p=0.05
+  median life              base 182.7 [183.0 / 185.0 / 180.0]   new 184.0 [181.0 / 184.0 / 187.0]   seeds overlap, p=0.35
+  alive at 300 (%)         base 3.8 [3.4 / 4.4 / 3.6]   new 4.3 [4.4 / 4.4 / 4.3]   seeds overlap, p=0.20
+  achievements / episode   base 6.79 [6.85 / 6.78 / 6.75]   new 7.38 [7.24 / 7.31 / 7.58]   every new seed above every baseline seed, p=0.05
+  collect_wood             base 84.5 [84.6 / 84.6 / 84.3]   new 88.4 [88.2 / 88.6 / 88.3]   every new seed above every baseline seed, p=0.05
+  place_table              base 73.6 [73.7 / 73.4 / 73.6]   new 80.7 [79.5 / 81.2 / 81.4]   every new seed above every baseline seed, p=0.05
+  make_wood_pickaxe        base 48.3 [46.5 / 47.3 / 51.2]   new 60.3 [59.5 / 58.9 / 62.5]   every new seed above every baseline seed, p=0.05
+  collect_stone            base 23.5 [21.5 / 24.7 / 24.3]   new 35.5 [36.3 / 34.2 / 36.1]   every new seed above every baseline seed, p=0.05
+  make_stone_pickaxe       base 1.0 [0.5 / 0.8 / 1.8]   new 5.6 [6.9 / 8.4 / 1.5]   seeds overlap, p=0.10
+  collect_coal             base 6.8 [6.5 / 7.6 / 6.4]   new 11.2 [10.9 / 11.2 / 11.5]   every new seed above every baseline seed, p=0.05
+  place_furnace            base 2.1 [0.3 / 3.4 / 2.5]   new 8.3 [8.1 / 13.5 / 3.2]   seeds overlap, p=0.10
+  collect_iron             base 0.0 [0.0 / 0.0 / 0.1]   new 0.6 [0.5 / 1.0 / 0.2]   every new seed above every baseline seed, p=0.05
+  make_iron_pickaxe        base 0.0 [0.0 / 0.0 / 0.0]   new 0.0 [0.0 / 0.0 / 0.0]   seeds overlap, p=0.50
+  collect_diamond          base 0.0 [0.0 / 0.0 / 0.0]   new 0.0 [0.0 / 0.0 / 0.0]   seeds overlap, p=1.00
+  collect_drink            base 47.5 [51.0 / 46.0 / 45.5]   new 49.2 [53.1 / 47.6 / 47.0]   seeds overlap, p=0.25
+  eat_cow                  base 38.6 [36.0 / 36.3 / 43.5]   new 34.7 [25.9 / 38.1 / 40.0]   seeds overlap, p=0.30
+  wake_up                  base 77.8 [83.3 / 74.3 / 75.9]   new 76.1 [80.4 / 71.7 / 76.1]   seeds overlap, p=0.35
+  defeat_zombie            base 30.1 [30.2 / 32.6 / 27.5]   new 30.8 [19.1 / 32.0 / 41.3]   seeds overlap, p=0.45
+  eat_plant                base 0.1 [0.0 / 0.1 / 0.0]   new 0.0 [0.0 / 0.1 / 0.0]   seeds overlap, p=0.45
+  defeat_skeleton          base 2.3 [1.7 / 3.2 / 2.0]   new 2.7 [2.7 / 2.8 / 2.5]   seeds overlap, p=0.20
+  place_stone              base 22.3 [20.1 / 23.5 / 23.4]   new 32.6 [33.3 / 31.3 / 33.2]   every new seed above every baseline seed, p=0.05
+  make_stone_sword         base 0.4 [0.1 / 0.5 / 0.5]   new 5.4 [1.8 / 4.0 / 10.3]   every new seed above every baseline seed, p=0.05
+
+== TRAINING, phase 2 (planned): episodes ending in [400,000, 1,024,000) ==
+  score                    base 23.00 [22.55 / 21.30 / 25.15]   new 27.91 [28.15 / 28.45 / 27.14]   every new seed above every baseline seed, p=0.05
+  median life              base 222.3 [217.0 / 225.0 / 225.0]   new 215.5 [212.0 / 217.0 / 217.5]   seeds overlap, p=0.15
+  alive at 300 (%)         base 15.6 [12.6 / 17.3 / 16.8]   new 14.8 [13.5 / 15.9 / 15.1]   seeds overlap, p=0.35
+  achievements / episode   base 10.96 [10.82 / 10.77 / 11.29]   new 11.79 [11.85 / 11.88 / 11.66]   every new seed above every baseline seed, p=0.05
+  collect_wood             base 98.0 [98.4 / 97.9 / 97.7]   new 99.3 [99.4 / 99.2 / 99.3]   every new seed above every baseline seed, p=0.05
+  place_table              base 95.3 [95.7 / 94.9 / 95.4]   new 98.2 [98.0 / 97.9 / 98.6]   every new seed above every baseline seed, p=0.05
+  make_wood_pickaxe        base 87.3 [87.2 / 86.6 / 88.2]   new 94.5 [94.3 / 94.4 / 94.9]   every new seed above every baseline seed, p=0.05
+  collect_stone            base 70.5 [68.5 / 71.3 / 71.7]   new 82.1 [81.7 / 82.9 / 81.7]   every new seed above every baseline seed, p=0.05
+  make_stone_pickaxe       base 14.7 [12.4 / 5.7 / 26.0]   new 53.1 [54.4 / 52.8 / 52.1]   every new seed above every baseline seed, p=0.05
+  collect_coal             base 45.5 [42.4 / 46.8 / 47.4]   new 53.6 [55.3 / 54.5 / 50.8]   every new seed above every baseline seed, p=0.05
+  place_furnace            base 49.9 [44.4 / 52.4 / 52.8]   new 65.1 [67.1 / 66.2 / 62.0]   every new seed above every baseline seed, p=0.05
+  collect_iron             base 1.7 [1.4 / 0.4 / 3.4]   new 13.0 [15.6 / 11.2 / 12.2]   every new seed above every baseline seed, p=0.05
+  make_iron_pickaxe        base 0.0 [0.0 / 0.0 / 0.0]   new 0.1 [0.1 / 0.2 / 0.0]   every new seed above every baseline seed, p=0.05
+  collect_diamond          base 0.0 [0.0 / 0.0 / 0.0]   new 0.0 [0.0 / 0.0 / 0.0]   seeds overlap, p=0.50
+  collect_drink            base 60.5 [66.8 / 54.4 / 60.3]   new 70.2 [70.9 / 71.8 / 67.8]   every new seed above every baseline seed, p=0.05
+  eat_cow                  base 72.1 [74.3 / 70.3 / 71.8]   new 71.1 [70.8 / 72.3 / 70.2]   seeds overlap, p=0.30
+  wake_up                  base 64.3 [66.2 / 63.5 / 63.1]   new 42.4 [40.7 / 49.6 / 36.9]   every new seed below every baseline seed, p=0.05
+  defeat_zombie            base 71.0 [72.7 / 67.1 / 73.3]   new 75.6 [73.1 / 76.1 / 77.5]   seeds overlap, p=0.10
+  eat_plant                base 0.0 [0.0 / 0.0 / 0.0]   new 0.1 [0.0 / 0.1 / 0.1]   seeds overlap, p=0.20
+  defeat_skeleton          base 28.1 [22.7 / 30.8 / 30.8]   new 21.9 [22.6 / 28.0 / 15.0]   seeds overlap, p=0.10
+  place_stone              base 66.4 [64.2 / 66.8 / 68.2]   new 77.1 [76.0 / 79.2 / 76.2]   every new seed above every baseline seed, p=0.05
+  make_stone_sword         base 18.0 [16.2 / 12.3 / 25.7]   new 44.2 [45.1 / 45.0 / 42.6]   every new seed above every baseline seed, p=0.05
+
+== PHASE 2 (PLANNED): success rate explained by episode length ==
+  'expected' = baseline's success rate at each episode length, applied to the new runs' lengths
+  (pooled episodes of all seeds; length bins 0-150-200-250-300-400-max)
+  share of episodes per length bin: base 0.10 0.24 0.33 0.17 0.11 0.05 | new 0.11 0.25 0.35 0.14 0.10 0.05
+  make_stone_pickaxe   base  14.7 | new  53.1 | expected from longer lives alone  14.5
+  place_furnace        base  49.8 | new  65.1 | expected from longer lives alone  49.1
+  collect_iron         base   1.7 | new  13.0 | expected from longer lives alone   1.6
+  collect_drink        base  60.6 | new  70.2 | expected from longer lives alone  60.3
+  eat_cow              base  72.1 | new  71.1 | expected from longer lives alone  72.1
+  defeat_zombie        base  71.1 | new  75.6 | expected from longer lives alone  70.7
+  wake_up              base  64.3 | new  42.3 | expected from longer lives alone  64.3
+  achievements / episode, length 0-150: base 8.38  new 8.54
+  achievements / episode, length 150-200: base 10.33  new 11.07
+  achievements / episode, length 200-250: base 11.07  new 12.05
+  achievements / episode, length 250-300: base 11.80  new 12.90
+  achievements / episode, length 300-400: base 12.45  new 13.48
+  achievements / episode, length 400-max: base 12.57  new 13.96
+
+== DEEP ACHIEVEMENTS: training episodes that unlocked them, per seed (of ~4,600 episodes each) ==
+  collect_iron         base 38 / 10 / 92   new 442 / 318 / 336
+  make_iron_pickaxe    base 0 / 0 / 0   new 2 / 7 / 1
+  make_iron_sword      base 0 / 0 / 0   new 0 / 1 / 1
+  collect_diamond      base 0 / 0 / 0   new 0 / 1 / 0
+  eat_plant            base 2 / 3 / 2   new 1 / 4 / 4
+
+== EVALUATION: final weights, fresh worlds (results/deaths) ==
+  score                    base 28.08 [27.79 / 27.78 / 28.67]   new 30.23 [30.58 / 30.01 / 30.09]   every new seed above every baseline seed, p=0.05
+  median life              base 233.2 [242.0 / 222.5 / 235.0]   new 224.0 [222.0 / 224.0 / 226.0]   seeds overlap, p=0.15
+  alive at 300 (%)         base 18.2 [22.5 / 11.0 / 21.0]   new 18.2 [13.0 / 22.0 / 19.5]   seeds overlap, p=0.55
+  achievements / episode   base 12.38 [12.34 / 12.46 / 12.34]   new 12.64 [12.71 / 12.43 / 12.79]   seeds overlap, p=0.10
+  baseline eval score 28.08 ± 0.51
+  new eval score 30.23 ± 0.31
+  PPO + rarity β=2: 600 episodes, 100.0% end in death; pooled median life 230.5, alive at 300: 18.2%
+    causes: zombie, awake 47.0%, zombie, asleep 4.7%, skeleton arrow 18.2%, thirst 16.3%, hunger / fatigue 6.2%, lava 7.7%
+    at death: drink 0 in 43.0%, food 0 in 20.2%, energy 0 in 14.8%; died at night 50.8%
+    holding iron in 4.8% of episodes; table AND furnace in reach on 1.4% of the steps holding iron
+    slept at all in 49.3% of episodes; asleep during 4.3% of night steps
+  + planner (experiment B): 600 episodes, 100.0% end in death; pooled median life 224.0, alive at 300: 18.2%
+    causes: zombie, awake 60.3%, zombie, asleep 2.5%, skeleton arrow 17.5%, thirst 4.7%, hunger / fatigue 9.7%, lava 5.3%
+    at death: drink 0 in 13.8%, food 0 in 14.8%, energy 0 in 14.3%; died at night 55.3%
+    holding iron in 17.8% of episodes; table AND furnace in reach on 0.5% of the steps holding iron
+    slept at all in 52.5% of episodes; asleep during 2.1% of night steps
+
+saved the last frame of 14 death videos to results/phases_plan2-ppo-pod/frames/
+plan2-ppo-pod-s0: training clips recorded in phase 2 (planned): clip_010_step0411328.mp4, clip_011_step0462432.mp4, clip_012_step0498696.mp4, clip_013_step0530704.mp4, clip_014_step0557168.mp4, clip_015_step0593976.mp4, clip_016_step0635784.mp4, clip_017_step0691616.mp4, clip_018_step0722552.mp4, clip_019_step0749424.mp4, clip_020_step0796568.mp4, clip_021_step0843832.mp4, clip_022_step0904312.mp4, clip_023_step0961936.mp4
+plan2-ppo-pod-s1: training clips recorded in phase 2 (planned): clip_011_step0427368.mp4, clip_012_step0461720.mp4, clip_013_step0520048.mp4, clip_014_step0557688.mp4, clip_015_step0612160.mp4, clip_016_step0642568.mp4, clip_017_step0699736.mp4, clip_018_step0756064.mp4, clip_019_step0812472.mp4, clip_020_step0849448.mp4, clip_021_step0873512.mp4, clip_022_step0921864.mp4, clip_023_step0952632.mp4, clip_024_step1014240.mp4
+plan2-ppo-pod-s2: training clips recorded in phase 2 (planned): clip_010_step0436336.mp4, clip_011_step0479760.mp4, clip_012_step0525592.mp4, clip_013_step0570600.mp4, clip_014_step0603856.mp4, clip_015_step0628504.mp4, clip_016_step0675392.mp4, clip_017_step0730232.mp4, clip_018_step0770552.mp4, clip_019_step0802120.mp4, clip_020_step0849112.mp4, clip_021_step0895872.mp4, clip_022_step0938712.mp4, clip_023_step0994320.mp4

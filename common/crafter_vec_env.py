@@ -14,17 +14,27 @@ frame of env i (used by `common.video.ClipRecorder` to make clips).
 `pixel_map=True`: each env also keeps a `common.pixel_map.PixelMap` (built from its own frames and
 actions only) and observations become (64, 64, 6): the frame, then the rendered egocentric map. Clip
 frames then show the map to the right of the game.
+
+`curiosity=True` (experiment A): each env is wrapped in `common.curiosity.CompassEnv` (episode memory
+of rare things + a compass drawn into two always-empty inventory slots); infos get a "curio" entry.
+`plan=True` (experiment B): `common.plan.PlanEnv` instead (recipe book + planner + compass), same entry.
 """
 import multiprocessing as mp
 
 import numpy as np
 
 
-def _worker(remote, parent_remote, seeds, env_kwargs, pixel_map=False):
+def _worker(remote, parent_remote, seeds, env_kwargs, pixel_map=False, curiosity=False, plan=False):
     parent_remote.close()
     import crafter  # imported here so the parent process never pays for it
 
     envs = [crafter.Env(seed=int(s), **env_kwargs) for s in seeds]
+    if curiosity:  # experiment A: episode memory + compass drawn into the observation
+        from common.curiosity import CompassEnv
+        envs = [CompassEnv(e) for e in envs]
+    if plan:  # experiment B: recipe book + planner + compass
+        from common.plan import PlanEnv
+        envs = [PlanEnv(e) for e in envs]
     maps = None
     if pixel_map:
         from common.pixel_map import PixelMap
@@ -68,6 +78,8 @@ def _worker(remote, parent_remote, seeds, env_kwargs, pixel_map=False):
                         "t": int(ep_len[i]),        # step within the episode
                         "ret": float(ep_ret[i]),    # return so far
                     }
+                    if "curio" in info:
+                        small["curio"] = info["curio"]
                     if d:
                         small["episode"] = {"r": float(ep_ret[i]), "l": int(ep_len[i])}
                         ep_ret[i] = 0
@@ -83,6 +95,10 @@ def _worker(remote, parent_remote, seeds, env_kwargs, pixel_map=False):
                     infos.append(small)
                 remote.send((np.stack(obs), np.array(rews, np.float32),
                              np.array(dones, bool), infos, frame))
+            elif cmd == "stats":  # experiment A: statistics from the trainer
+                for e in envs:
+                    e.set_stats(data)
+                remote.send(True)
             elif cmd == "close":
                 break
             else:
@@ -97,7 +113,7 @@ class CrafterVecEnv:
     num_actions = 17
     obs_shape = (64, 64, 3)
 
-    def __init__(self, seeds, envs_per_worker=1, env_kwargs=None, pixel_map=False):
+    def __init__(self, seeds, envs_per_worker=1, env_kwargs=None, pixel_map=False, curiosity=False, plan=False):
         self.num_envs = len(seeds)
         assert self.num_envs % envs_per_worker == 0
         self.envs_per_worker = envs_per_worker
@@ -107,7 +123,7 @@ class CrafterVecEnv:
         for w in range(n_workers):
             parent, child = ctx.Pipe()
             chunk = seeds[w * envs_per_worker:(w + 1) * envs_per_worker]
-            p = ctx.Process(target=_worker, args=(child, parent, list(chunk), env_kwargs or {}, pixel_map),
+            p = ctx.Process(target=_worker, args=(child, parent, list(chunk), env_kwargs or {}, pixel_map, curiosity, plan),
                             daemon=True)
             p.start()
             child.close()
@@ -135,6 +151,13 @@ class CrafterVecEnv:
         infos = [info for res in results for info in res[3]]
         frames = [res[4] for res in results if res[4] is not None]
         return obs, rews, dones, infos, (frames[0] if frames else None)
+
+    def set_curio_stats(self, stats):
+        """experiments A / B: push the trainer's statistics (rarity, tries / recipe book) to every worker."""
+        for r in self.remotes:
+            r.send(("stats", stats))
+        for r in self.remotes:
+            r.recv()
 
     def close(self):
         if self.closed:

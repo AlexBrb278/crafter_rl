@@ -108,6 +108,7 @@ class VitalsShaping:
         self.full = self.phi(dict.fromkeys(self.VITALS, vmax))  # every episode starts at 9/9/9
         self.prev = np.full(num_envs, self.full)
         self.total = 0.0
+        self.weight = 1.0  # set by the --phases schedule (0 in phase 1); Phi is tracked even at weight 0
 
     def phi(self, inv):
         return self.alpha * sum(1.0 - ((self.vmax - inv[v]) / self.vmax) ** 2 for v in self.VITALS)
@@ -117,8 +118,8 @@ class VitalsShaping:
         for i, info in enumerate(infos):
             nxt = 0.0 if info["discount"] == 0 else self.phi(info["inventory"])
             f = self.gamma * nxt - self.prev[i]
-            rews[i] += f
-            self.total += f
+            rews[i] += self.weight * f
+            self.total += self.weight * f
             self.prev[i] = self.full if dones[i] else nxt
         return rews
 
@@ -249,9 +250,11 @@ def save_dream_video(dstore, path, n=4, scale=4):
     write_mp4(path, frames, fps=4)
 
 
-def record_episode(model, cfg, device, path, seed=123, max_steps=3000, label="", pixel_map=False):
+def record_episode(model, cfg, device, path, seed=123, max_steps=3000, label="", pixel_map=False,
+                   wrap=None):
     """Play one episode (stochastic policy, as in training) and save it as MP4.
-    With `pixel_map`, the agent also gets its map, and the video shows it to the right of the game."""
+    With `pixel_map`, the agent also gets its map, and the video shows it to the right of the game.
+    With `wrap` (experiments A / B: common.plan.eval_wrapper), the agent sees its compass, as in training."""
     import crafter
     import torch as th
     import torch.nn.functional as F
@@ -259,6 +262,8 @@ def record_episode(model, cfg, device, path, seed=123, max_steps=3000, label="",
     from common.video import HUD, write_mp4
 
     env = crafter.Env(seed=seed)
+    if wrap is not None:
+        env = wrap(env)
     raw = env.reset()
     pmap = PixelMap() if pixel_map else None
 
@@ -375,7 +380,11 @@ def main(args):
 
     # --- env + recorder ---
     seeds = np.random.randint(0, 2**31 - 1, size=cfg["nproc"])
-    venv = CrafterVecEnv(seeds, envs_per_worker=1, pixel_map=bool(args.pixel_map))
+    if args.curiosity or args.plan:
+        assert not args.pixel_map and not args.dream, "--curiosity / --plan are implemented without --pixel_map / --dream"
+        assert not (args.curiosity and args.plan), "--curiosity (experiment A) and --plan (experiment B) are alternatives"
+    venv = CrafterVecEnv(seeds, envs_per_worker=1, pixel_map=bool(args.pixel_map), curiosity=bool(args.curiosity),
+                         plan=bool(args.plan))
     recorder = None
     if args.clip_every > 0:
         recorder = ClipRecorder(os.path.join(run_dir, "videos"), cfg["nproc"],
@@ -398,6 +407,25 @@ def main(args):
         from algos import goals_from_successes
         Buffer.get_goals = goals_from_successes
     shapers = [f for f in (bonus, vitals) if f is not None]
+    curio = None
+    curio_state = os.path.join(run_dir, "plan_state.json" if args.plan else "curiosity_state.json")
+    curio_start = args.plan_start if args.plan else args.curio_start
+    if args.curiosity:  # experiment A: remember, register, return (common/curiosity.py)
+        from common.curiosity import CuriosityTracker
+        curio = CuriosityTracker(cfg["nproc"], kappa=args.curio_kappa, try_bonus=args.curio_try,
+                                 window=args.curio_window, log_path=os.path.join(run_dir, "curiosity.jsonl"))
+    if args.plan:  # experiment B: plan by recipe (common/plan.py)
+        from common.plan import PlanTracker
+        curio = PlanTracker(cfg["nproc"], nav=args.plan_nav, bonus=args.plan_bonus,
+                            window=args.plan_window, log_path=os.path.join(run_dir, "plan.jsonl"))
+    if curio is not None:
+        if args.resume and os.path.isfile(curio_state):
+            curio.load(curio_state)
+        shapers.append(curio)
+        if cfg["algorithm_cls"] == "PPOADAlgorithm":  # goals from success flags, not the shaped reward
+            from achievement_distillation.algorithm.ppo_ad import Buffer
+            from algos import goals_from_successes
+            Buffer.get_goals = goals_from_successes
 
     def reward_fn(rews, dones, infos):
         for f in shapers:
@@ -424,6 +452,9 @@ def main(args):
                               pool_size=args.dream_pool, pool_age=args.dream_pool_age)
     env = TorchVecEnv(venv, device, recorder, on_episode, reward_fn=reward_fn if shapers else None,
                       tracker=tracker)
+    if curio is not None:
+        curio.get_step = lambda: env.global_step
+        venv.set_curio_stats(curio.stats())
     obs = env.reset()
 
     # --- model / algorithm (upstream) ---
@@ -448,6 +479,25 @@ def main(args):
         model.vf_head.normalizer.beta = model.vf_head.normalizer.beta ** (1.0 / k)
     nparams = sum(p.numel() for p in model.parameters())
     print(f"{cfg['model_cls']}: {nparams/1e6:.2f}M params on {device}", flush=True)
+
+    # --- Dark-Souls phase schedule (improvement experiment; off unless --phases is given) ---
+    # Phase 1 (step < B1): explore; survival shaping off.  Phase 2 (B1 <= step < B2): survive;
+    # the --vitals shaping is switched on.  Phase 3 (step >= B2): exploit; entropy from --phase_ent.
+    # The phase follows from the step count alone, so --resume continues in the right phase.
+    phase_b = [int(float(x)) for x in args.phases.split(",")] if args.phases else None
+    if phase_b is not None:
+        assert len(phase_b) == 2 and phase_b[0] <= phase_b[1], "--phases needs B1,B2 with B1 <= B2"
+        if vitals is None:
+            print("WARNING: --phases without --vitals: phase 2 changes nothing but the entropy", flush=True)
+    phase_ent = ([float(x) for x in args.phase_ent.split(",")] if args.phase_ent
+                 else [algorithm.ent_coef] * 3)
+    assert len(phase_ent) == 3, "--phase_ent needs three values e1,e2,e3"
+
+    def phase_at(step):
+        if phase_b is None:
+            return 0
+        return 1 if step < phase_b[0] else (2 if step < phase_b[1] else 3)
+    cur_phase = None
 
     storage_kw = dict(nstep=cfg["nstep"], nproc=cfg["nproc"], observation_space=obs_space,
                       action_space=act_space, hidsize=cfg["model_kwargs"]["hidsize"], device=device)
@@ -502,6 +552,23 @@ def main(args):
     steps_per_epoch = cfg["nstep"] * cfg["nproc"]
 
     for epoch in range(start_epoch, cfg["nepoch"] + 1):
+        ph = phase_at((epoch - 1) * steps_per_epoch)
+        if phase_b is not None and ph != cur_phase:
+            if vitals is not None:
+                vitals.weight = 0.0 if ph == 1 else 1.0
+            algorithm.ent_coef = phase_ent[ph - 1]
+            print(f"[{run_name}] === phase {ph} from step {(epoch - 1) * steps_per_epoch:,}: "
+                  f"survival shaping {'on' if vitals is not None and vitals.weight > 0 else 'off'}, "
+                  f"entropy {algorithm.ent_coef} ===", flush=True)
+            cur_phase = ph
+        if curio is not None:  # experiments A / B: their extra reward from --curio_start / --plan_start on
+            was = curio.active
+            curio.active = (epoch - 1) * steps_per_epoch >= curio_start
+            if curio.active and not was:
+                what = (f"planner rewards (approach {args.plan_nav}, step bonus {args.plan_bonus})" if args.plan
+                        else f"curiosity rewards (approach kappa {args.curio_kappa}, try bonus {args.curio_try})")
+                print(f"[{run_name}] === {what} on from step {(epoch - 1) * steps_per_epoch:,} ===", flush=True)
+            venv.set_curio_stats(curio.stats())
         t_ep = time.time()
         if tracker is not None:
             tracker.begin_epoch()
@@ -550,6 +617,8 @@ def main(args):
             **({"rarity_bonus_total": bonus.total} if bonus is not None else {}),
             **({"vitals_shaping_total": vitals.total} if vitals is not None else {}),
             **({"dream_s": round(t_dream, 2), **dream_m} if dreams is not None else {}),
+            **({"phase": ph, "ent_coef": float(algorithm.ent_coef)} if phase_b is not None else {}),
+            **({("plan" if args.plan else "curio"): curio.epoch_summary()} if curio is not None else {}),
             "success_rate": {a: float(r) for a, r in zip(ACHIEVEMENTS, rates)},
             "recent_success_rate": {a: float(r) for a, r in zip(ACHIEVEMENTS, recent_rates)},
         }
@@ -582,13 +651,17 @@ def main(args):
         print(f"[{run_name}] ep {epoch:3d}/{cfg['nepoch']} step {step/1e6:.3f}M | score {score:5.2f} "
               f"(recent {recent_score:5.2f}) | reward {rw} | eps {len(total_successes):4d} | "
               f"{m['sps']:.0f} sps (roll {t_roll:.1f}s upd {t_upd:.1f}s) | mem {m['gpu_mem_gb']}GB | "
-              f"{elapsed/60:.0f}m, eta {eta/60:.0f}m{extra}", flush=True)
+              f"{elapsed/60:.0f}m, eta {eta/60:.0f}m{extra}"
+              + (f" | phase {ph}" if phase_b is not None else "")
+              + (f" | {'plan' if args.plan else 'curiosity'} {'on' if curio.active else 'off'}"
+                 if curio is not None else ""), flush=True)
 
         with open(os.path.join(run_dir, "status.json"), "w") as f:
             json.dump({"run": run_name, "epoch": epoch, "nepoch": cfg["nepoch"], "step": step,
                        "elapsed_min": round(elapsed / 60, 1), "eta_min": round(eta / 60, 1),
                        "score": score, "recent_score": recent_score,
-                       "clips": recorder.n_clips if recorder else 0, "updated": time.time()}, f)
+                       "clips": recorder.n_clips if recorder else 0, "updated": time.time(),
+                       **({"phase": ph} if phase_b is not None else {})}, f)
 
         if epoch % 10 == 0 or epoch == cfg["nepoch"]:
             ck = {"model": model.state_dict(), "epoch": epoch, "total_successes": total_successes,
@@ -603,11 +676,15 @@ def main(args):
                 ck["rarity_hist"], ck["rarity_total"] = list(bonus.hist), bonus.total
             th.save(ck, latest + ".tmp")
             os.replace(latest + ".tmp", latest)
+            if curio is not None:
+                curio.save(curio_state)
         if epoch % cfg["save_freq"] == 0 or epoch == cfg["nepoch"]:
             th.save(model.state_dict(), os.path.join(ckpt_dir, f"agent-e{epoch:03d}.pt"))
 
     venv.close()
     writer.close()
+    if curio is not None:
+        curio.save(curio_state)
 
     # --- final summary + full-episode video ---
     final = {"run": run_name, "config": args.config, "seed": args.seed,
@@ -618,10 +695,17 @@ def main(args):
     rewards = [json.loads(l)["reward"] for l in open(os.path.join(run_dir, "episodes.jsonl"))]
     final["reward_mean_all"] = float(np.mean(rewards))
     final["reward_mean_last100"] = float(np.mean(rewards[-100:]))
+    final_wrap = None  # evaluate as trained: with the compass of experiment A / B
+    if args.plan:
+        from common.plan import PlanEnv
+        final_wrap = lambda e: PlanEnv(e, curio.stats())  # noqa: E731
+    elif args.curiosity:
+        from common.curiosity import CompassEnv
+        final_wrap = lambda e: CompassEnv(e, curio.stats())  # noqa: E731
     if args.final_video:
         final["eval_episode"] = record_episode(
             model, cfg, device, os.path.join(run_dir, "videos", "final_episode.mp4"),
-            label=run_name, pixel_map=bool(args.pixel_map))
+            label=run_name, pixel_map=bool(args.pixel_map), wrap=final_wrap)
     with open(os.path.join(run_dir, "final.json"), "w") as f:
         json.dump(final, f, indent=2)
     print(json.dumps(final, indent=2), flush=True)
@@ -681,6 +765,28 @@ if __name__ == "__main__":
     ap.add_argument("--dream_craft", default="", choices=["", "tied", "untied"],
                     help="dreams use the learned shared craft rule (methods/08_world_model/craft_layer.py)")
     ap.add_argument("--dream_video_every", type=int, default=25, help="epochs between dream videos (0 = off)")
+    ap.add_argument("--phases", default=None,
+                    help="Dark-Souls schedule 'B1,B2' in env steps: phase 1 explores (survival shaping off), "
+                         "phase 2 switches on --vitals shaping, phase 3 exploits (entropy from --phase_ent)")
+    ap.add_argument("--phase_ent", default=None,
+                    help="entropy coefficient per phase 'e1,e2,e3' (default: the config's in all phases)")
+    ap.add_argument("--curiosity", type=int, default=0,
+                    help="experiment A (1 = on): episode memory of rare things, a record of what interacting "
+                         "gives, a compass to the most curious target; rewards from --curio_start on")
+    ap.add_argument("--curio_start", type=int, default=400_000,
+                    help="env step from which approaching / trying the compass target is rewarded")
+    ap.add_argument("--curio_kappa", type=float, default=0.5, help="approach reward over the full 32-tile range")
+    ap.add_argument("--curio_try", type=float, default=1.0, help="bonus scale for trying a rare class with new tools")
+    ap.add_argument("--curio_window", type=int, default=200, help="episodes over which class rarity is measured")
+    ap.add_argument("--plan", type=int, default=0,
+                    help="experiment B (1 = on): a recipe book learned from the agent's own interactions, a "
+                         "tech-tree planner and a compass to its next step; rewards from --plan_start on")
+    ap.add_argument("--plan_start", type=int, default=400_000,
+                    help="env step from which approaching / completing the planner's step is rewarded")
+    ap.add_argument("--plan_nav", type=float, default=0.5, help="approach reward over the full 32-tile range")
+    ap.add_argument("--plan_bonus", type=float, default=0.25,
+                    help="reward for completing the planner's current step (at most 20 per episode)")
+    ap.add_argument("--plan_window", type=int, default=200, help="episodes over which goal rarity is measured")
     ap.add_argument("--recent", type=int, default=100, help="episodes in the 'recent' window")
     ap.add_argument("--clip_every", type=int, default=40_000, help="mean env steps between clips (0=off)")
     ap.add_argument("--clip_len", type=int, default=400)
