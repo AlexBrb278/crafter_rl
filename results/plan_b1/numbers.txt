@@ -1,0 +1,71 @@
+runs: plan-ppo-pod-s0, plan-ppo-pod-s1, plan-ppo-pod-s2   planner rewards from step 400,000 (memory, book and compass always on)
+
+== the recipe book each seed learned from its own interactions (end of training) ==
+  plan-ppo-pod-s0: mining needs pickaxe tier coal 1, diamond 3, iron 2, stone 1, tree 0, water 0
+    place_table        near -              has wood 2                           10141 successes
+    make_wood_pickaxe  near table          has wood 1                           4330 successes
+    make_wood_sword    near table          has wood 1                           4576 successes
+    place_furnace      near -              has stone 4                          3689 successes
+    make_stone_pickaxe near table          has stone 1, wood 1                  1525 successes
+    make_stone_sword   near table          has stone 1, wood 1                  1854 successes
+    make_iron_pickaxe  near furnace+table  has coal 8, iron 3, stone 4, wood 8  hypothesis (10559 failed tries)
+    make_iron_sword    near furnace+table  has coal 6, iron 1, wood 3           1 successes
+  plan-ppo-pod-s1: mining needs pickaxe tier coal 1, diamond 3, iron 2, stone 1, tree 0, water 0
+    place_table        near -              has wood 2                           8342 successes
+    make_wood_pickaxe  near table          has wood 1                           4294 successes
+    make_wood_sword    near table          has wood 1                           3975 successes
+    place_furnace      near -              has stone 4                          3514 successes
+    make_stone_pickaxe near table          has stone 1, wood 1                  1879 successes
+    make_stone_sword   near table          has stone 1, wood 1                  1370 successes
+    make_iron_pickaxe  near furnace+table  has coal 2, iron 1, wood 1           6 successes
+    make_iron_sword    near furnace+table  has coal 7, iron 2, stone 8, wood 6  hypothesis (11369 failed tries)
+  plan-ppo-pod-s2: mining needs pickaxe tier coal 1, diamond 3, iron 2, stone 1, tree 0, water 0
+    place_table        near -              has wood 2                           11568 successes
+    make_wood_pickaxe  near table          has wood 1                           4448 successes
+    make_wood_sword    near table          has wood 1                           4282 successes
+    place_furnace      near -              has stone 4                          3285 successes
+    make_stone_pickaxe near table          has stone 1, wood 1                  1982 successes
+    make_stone_sword   near table          has stone 1, wood 1                  1858 successes
+    make_iron_pickaxe  near furnace+table  has coal 8, iron 3, stone 5, wood 5  hypothesis (11781 failed tries)
+    make_iron_sword    near furnace+table  has coal 1, iron 2, wood 1           2 successes
+
+== phase 1 (memory, book and compass; no planner reward) ==
+  share of steps the compass showed each kind of step (mean over seeds [per seed]):
+    collect   75.6%  [76.0 / 71.9 / 79.0]
+    goto       4.4%  [5.2 / 3.7 / 4.4]
+    place      1.0%  [1.0 / 1.2 / 0.9]
+    make       1.1%  [1.0 / 1.0 / 1.2]
+    explore   17.9%  [16.8 / 22.2 / 14.5]
+    none       0.0%  [0.0 / 0.0 / 0.0]
+  steps completed per episode:
+    collect   7.38  [7.59 / 6.75 / 7.79]
+    goto      0.58  [0.58 / 0.57 / 0.60]
+    place     0.14  [0.10 / 0.06 / 0.24]
+    make      0.64  [0.59 / 0.69 / 0.65]
+    explore   2.33  [2.26 / 2.58 / 2.17]
+  holding iron with a table AND a furnace in reach: 0.6% of the steps holding iron [0.0 / 0.0 / 1.8]   (deck, AD + rarity: 2%)
+  episodes that held iron at some point: 0.5%
+  crafting presses per episode: when the compass said 'make' 0.64, otherwise 24.55
+  goals the planner chose (% of episodes in which each was a goal): collect_wood 1%, place_table 1%, make_wood_pickaxe 15%, make_wood_sword 2%, collect_stone 7%, collect_coal 6%, place_furnace 12%, make_stone_pickaxe 39%, make_stone_sword 5%, collect_iron 11%, make_iron_pickaxe 9%
+
+== phase 2 (planner reward on) ==
+  share of steps the compass showed each kind of step (mean over seeds [per seed]):
+    collect   82.3%  [84.4 / 74.9 / 87.7]
+    goto       1.7%  [1.7 / 2.8 / 0.6]
+    place      1.0%  [1.1 / 1.1 / 0.8]
+    make       1.2%  [1.3 / 1.3 / 1.0]
+    explore   13.7%  [11.4 / 19.8 / 9.9]
+    none       0.0%  [0.0 / 0.0 / 0.0]
+  steps completed per episode:
+    collect  23.20  [24.74 / 20.11 / 24.75]
+    goto      0.54  [0.56 / 0.79 / 0.26]
+    place     1.05  [0.87 / 1.22 / 1.07]
+    make      1.52  [1.45 / 1.54 / 1.57]
+    explore   3.75  [3.94 / 3.18 / 4.13]
+  holding iron with a table AND a furnace in reach: 0.9% of the steps holding iron [1.2 / 0.7 / 0.9]   (deck, AD + rarity: 2%)
+  episodes that held iron at some point: 14.3%
+  crafting presses per episode: when the compass said 'make' 1.52, otherwise 17.94
+  goals the planner chose (% of episodes in which each was a goal): make_stone_pickaxe 2%, collect_iron 4%, make_iron_pickaxe 95%, make_iron_sword 0%
+
+== iron crafting attempts with a table and a furnace in reach (all seeds, whole training) ==
+  (full record: results/plan/effects.md; book: results/plan/book.md)
